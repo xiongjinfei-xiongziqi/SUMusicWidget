@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- v7.2: intentionally NOT wrapped in <entry>. PreferenceLoader only
+	     registers entries under the <entry> key, so SUMusicWidget will NOT
+	     appear in the iOS Settings app. Car-image configuration lives only
+	     in the Airaw widget-configuration page. -->
+	<key>cell</key>
+	<string>PSLinkCell</string>
+	<key>label</key>
+	<string>SUMusicWidget</string>
+	<key>isController</key>
+	<true/>
+	<key>bundle</key>
+	<string>SUMusicWidgetPrefs</string>
+</dict>
+</plist>
