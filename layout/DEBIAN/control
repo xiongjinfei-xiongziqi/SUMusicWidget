@@ -1,9 +1,9 @@
 Package: com.sugiuta.sumusicwidget
-Name: SUMusicWidget
+Name: SUMusicWidget (BMW Edition)
 Depends: mobilesubstrate, preferenceloader
-Version: 1.1
+Version: 1.2
 Architecture: iphoneos-arm64
-Description: An awesome Airaw Widgets extension!
+Description: Airaw CarPlay music widget with BMW artwork, wide layout, clock, album art, progress ring and playback controls.
 Maintainer: sugiuta
-Author: sugiuta
+Author: sugiuta / BMW mod by Rex
 Section: Addons
