@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SUMusicWidget · BMW Edition — 布局预览</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0d0f14;
+    color: #e8e8ea;
+    font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 32px 20px 48px;
+  }
+  h1 { font-size: 20px; font-weight: 600; margin-bottom: 6px; }
+  .sub { font-size: 13px; color: #8b8f99; margin-bottom: 26px; }
+  /* CarPlay 屏幕模拟 */
+  .cpscreen {
+    width: 840px;
+    height: 360px;
+    border-radius: 22px;
+    /* 模拟 CarPlay 壁纸（透明 widget 会透出这层） */
+    background: linear-gradient(160deg, #2a6fb0 0%, #4aa3d8 42%, #8fd0e8 62%, #e8d9a8 100%);
+    border: 1px solid #2a2d38;
+    padding: 18px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.6);
+    position: relative;
+  }
+  /* widget 卡片 420x180 的 2x 预览 —— 完全透明背景 */
+  .widget {
+    width: 100%;
+    height: 100%;
+    border-radius: 20px;
+    overflow: hidden;
+    background: transparent;
+    display: flex;
+    position: relative;
+  }
+  .left {
+    width: 44%;
+    position: relative;
+    padding: 18px 0 18px 20px;
+  }
+  .headline {
+    font-size: 52px;
+    font-weight: 900;
+    line-height: .92;
+    color: #fff;
+    letter-spacing: -1px;
+    text-shadow: 0 3px 10px rgba(0,0,0,.35);
+    position: relative;
+    z-index: 2;
+  }
+  .car {
+    position: absolute;
+    left: 2%;
+    top: 30%;
+    width: 100%;
+    height: 52%;
+    object-fit: contain;
+    object-position: left center;
+    z-index: 1;
+  }
+  .greeting {
+    position: absolute;
+    left: 20px;
+    bottom: 18px;
+    font-size: 16px;
+    font-weight: 600;
+    color: rgba(255,255,255,.9);
+    text-shadow: 0 1px 4px rgba(0,0,0,.55);
+    z-index: 2;
+  }
+  .right {
+    width: 56%;
+    padding: 14px 22px 18px 8px;
+    display: flex;
+    flex-direction: column;
+  }
+  .clock {
+    font-size: 40px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #ff9eb5;
+    text-align: right;
+    letter-spacing: 1px;
+    text-shadow: 0 1px 4px rgba(0,0,0,.55);
+  }
+  .track {
+    margin-top: 22px;
+    padding-left: 4px;
+  }
+  .title {
+    font-size: 26px;
+    font-weight: 600;
+    color: #ffbfd0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-shadow: 0 1px 4px rgba(0,0,0,.55);
+  }
+  .artist {
+    margin-top: 6px;
+    font-size: 18px;
+    color: rgba(255,255,255,.7);
+    white-space: nowrap;
+    overflow: hidden;
+    text-shadow: 0 1px 4px rgba(0,0,0,.55);
+  }
+  .bottom {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding-left: 4px;
+  }
+  .ring {
+    width: 78px;
+    height: 78px;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle at center, #3a4a52 0 58%, transparent 59%),
+      conic-gradient(#ff9eb5 0 42%, rgba(255,255,255,.18) 42% 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+  .ring::after {
+    content: "";
+    position: absolute;
+    inset: 8px;
+    border-radius: 50%;
+    background: linear-gradient(135deg,#5b6b78,#2b333c);
+  }
+  .play {
+    width: 34px;
+    height: 34px;
+    color: rgba(255,255,255,.9);
+  }
+  .note {
+    font-size: 13px;
+    color: #8b8f99;
+    margin-top: 20px;
+    max-width: 840px;
+    line-height: 1.7;
+  }
+  .note b { color: #c9ccd4; }
+  .tag {
+    display: inline-block;
+    background: #1e2733;
+    border: 1px solid #2f3d4d;
+    color: #8fc0e0;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    margin-right: 6px;
+  }
+</style>
+</head>
+<body>
+  <h1>SUMusicWidget · BMW Edition</h1>
+  <div class="sub">宽屏布局预览 · 基于 SUMusicWidget（保留其 Airaw 加载与 MediaRemote 逻辑）</div>
+
+  <div class="cpscreen">
+    <div class="widget">
+      <div class="left">
+        <div class="headline">ALL<br>GOOD</div>
+        <img class="car" src="bmw.png" alt="BMW M4">
+        <div class="greeting">金飞老师，您好！</div>
+      </div>
+      <div class="right">
+        <div class="clock" id="clock">--:--:--</div>
+        <div class="track">
+          <div class="title">不如 - 秦海清</div>
+          <div class="artist">QQ音乐 · 正在播放</div>
+        </div>
+        <div class="bottom">
+          <div class="ring"></div>
+          <svg class="play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+          <svg class="play" viewBox="0 0 24 24" fill="currentColor" style="width:22px;height:22px;opacity:.6"><path d="M6 5h2v14H6zm10 0h2v14h-2z"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="note">
+    <span class="tag">左侧</span>绿色宝马 M4 抠图 + “ALL GOOD” 大字 + 问候语 &nbsp;
+    <span class="tag">右侧</span>秒级时钟 + 歌名/歌手(滚动) + 专辑封面进度环 + 播放/暂停图标<br>
+    <b>交互：</b>点击卡片 = 播放/暂停，左右滑动 = 切歌（沿用 SUMusicWidget 手势）。&nbsp;
+    <b>配色：</b>背景/进度环/时钟随专辑封面平均色动态变化。&nbsp;
+    <b>尺寸：</b>默认 420×180，可在 Airaw 内拖动调整。
+  </div>
+
+  <script>
+    function tick(){
+      const d = new Date();
+      const p = n => String(n).padStart(2,'0');
+      document.getElementById('clock').textContent =
+        p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds());
+    }
+    tick(); setInterval(tick,1000);
+  </script>
+</body>
+</html>
