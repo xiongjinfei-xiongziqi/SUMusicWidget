@@ -1,10 +1,32 @@
 #!/bin/bash
+# postinst for SUMusicWidget 3-column edition
 
-DIR="/Library/Airaw/Widgets/Controls/SUMusicWidget.bundle"
-if [ -d $DIR ]; then
-    chown mobile:mobile /Library/Airaw/Widgets/Controls/SUMusicWidget.bundle
-    echo "SUMusicWidget-chown:(Rootfull)"
-else
-    chown mobile:mobile /var/jb//Library/Airaw/Widgets/Controls/SUMusicWidget.bundle
-    echo "SUMusicWidget-chown:(Rootless)"
+# Locate the jailbreak root prefix.
+JB=""
+if [ -d /var/jb ]; then
+    JB="/var/jb"
 fi
+
+# Fix ownership of the widget + prefs bundles so mobile can read/execute.
+for d in \
+    "$JB/Library/Airaw/Widgets/Controls/SUMusicWidget.bundle" \
+    "$JB/Library/PreferenceBundles/SUMusicWidgetPrefs.bundle" \
+    "$JB/Library/PreferenceLoader/Preferences"; do
+    if [ -d "$d" ]; then
+        chown -R mobile:mobile "$d" 2>/dev/null || true
+        chmod -R 0755 "$d" 2>/dev/null || true
+    fi
+done
+
+# Create the shared image library directory (written by the settings panel,
+# read by the widget). Both processes run as mobile.
+IMGDIR="$JB/var/mobile/Library/SUMusicWidget/Images"
+mkdir -p "$IMGDIR" 2>/dev/null || true
+chown -R mobile:mobile "$JB/var/mobile/Library/SUMusicWidget" 2>/dev/null || true
+chmod -R 0755 "$JB/var/mobile/Library/SUMusicWidget" 2>/dev/null || true
+
+# Refresh the settings app so the new PreferenceLoader entry appears.
+killall -9 Preferences 2>/dev/null || true
+
+echo "SUMusicWidget 3-column installed (root${JB:+less prefix $JB})"
+exit 0
