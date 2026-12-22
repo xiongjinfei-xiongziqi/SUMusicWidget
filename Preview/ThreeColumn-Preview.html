@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SUMusicWidget · 青墨暮夜 BMW 智能座舱 · v10.24</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Helvetica Neue", "Heiti SC", sans-serif;
+    background: #080d0e;
+    color: #fff;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 28px 20px 40px; min-height: 100vh;
+  }
+  .notes + h1 { margin-top: 38px; }
+  h1 { font-size: 19px; font-weight: 600; margin-bottom: 5px; letter-spacing: .5px; }
+  .sub { font-size: 12px; color: #6f807d; margin-bottom: 22px; text-align:center; max-width: 1080px; line-height:1.6; }
+
+  /* ===== 效果图画布 1080x512 (源图 1821x864 等比缩放 0.5926) ===== */
+  .stage {
+    position: relative;
+    width: 1080px; height: 512px; max-width: 100%;
+    background: #000;
+    border: 1px solid #1a2a28; border-radius: 16px;
+    box-shadow: 0 24px 70px rgba(0,0,0,.7);
+    overflow: hidden;
+  }
+  .stage > * { position:absolute; }
+  .w { color:#fff; text-shadow: 0 2px 8px rgba(0,0,0,.55); white-space:nowrap; }
+  .g { color: rgba(255,255,255,.52); text-shadow: 0 1px 4px rgba(0,0,0,.5); white-space:nowrap; }
+  .gline { stroke:#7ef0b0; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .wline { stroke:#f2f2f2; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+
+  /* --- 顶部 BMW 圆标 + 车型 --- */
+  .roundel { left:55px; top:47px; width:42px; height:42px; }
+  .model   { left:112px; top:50px; font-size:21px; font-weight:800; letter-spacing:.2px; }
+  .plate   { left:290px; top:52px; font-size:12px; font-weight:600; color:rgba(255,255,255,.82);
+             border:1px solid rgba(255,255,255,.28); border-radius:5px; padding:3px 8px; }
+
+  /* --- 绿色 BMW 车图（v10.8 丝滑版：第一列裁剪通道 + 双缓冲合成器动画） --- */
+  .car-lane { left:0; top:0; width:410px; height:512px; overflow:hidden; pointer-events:none;
+              contain:paint; }
+  .car-lane > * { position:absolute; pointer-events:auto; }
+  .car { left:50px; top:100px; width:340px; height:165px; cursor:pointer;
+         background:url('bmw.png') center center / contain no-repeat;
+         transform:translate3d(0,0,0); backface-visibility:hidden;
+         will-change:transform; }
+  #carImg { z-index:2; }
+  .car.car-ghost { z-index:1; pointer-events:none; opacity:0; }
+
+  /* --- 左下：续航 / 油量 --- */
+  .lbl-range { left:73px;  top:268px; font-size:12px; }
+  .lbl-fuel  { left:255px; top:268px; font-size:12px; }
+  .v-range   { left:73px;  top:286px; font-size:33px; font-weight:800; letter-spacing:-1px; }
+  .u-range   { left:163px; top:303px; font-size:15px; font-weight:600; color:rgba(255,255,255,.62); }
+  .v-fuel    { left:255px; top:286px; font-size:33px; font-weight:800; letter-spacing:-1px; }
+  .u-fuel    { left:350px; top:303px; font-size:14px; font-weight:500; color:rgba(255,255,255,.6); }
+
+  /* 加油机图标 + 油量条 */
+  .fuel-ico { left:62px; top:336px; width:24px; height:20px; }
+  .fuelbar  { left:88px; top:340px; width:287px; height:11px; border-radius:6px;
+              background: rgba(255,255,255,.16); overflow:hidden; }
+  .fuelbar i { display:block; height:100%; width:52%; border-radius:6px;
+               background: #7ef0b0; }
+  /* v8.4 告警色：续航<100 数字红 / 油量<30% 进度条红 */
+  .v-range.danger { color:#ff5252 !important; }
+  .fuelbar i.danger { background:#ff5252 !important; }
+
+  /* 地址 pin + 地址 + 更新时间 */
+  .loc-ico { left:62px; top:370px; width:15px; height:18px; }
+  .addr { left:80px; top:370px; font-size:11px; color:rgba(255,255,255,.72); }
+  .upd  { left:80px; top:394px; font-size:10px; color:rgba(255,255,255,.42); }
+
+  /* --- 中：圆形进度环封面 --- */
+  .art-bg { background:
+                  radial-gradient(circle at 62% 74%, rgba(255,180,60,.95) 0%, rgba(230,120,30,.55) 12%, transparent 30%),
+                  linear-gradient(150deg,#0a2b18 0%,#0d3a20 40%,#0a2016 100%); overflow:hidden; }
+  .cover .art::before { content:''; position:absolute; left:44%; top:26%; width:8%; height:52%;
+                        background:linear-gradient(180deg,#ffb347,#ff8c1a); border-radius:2px;
+                        box-shadow:0 0 26px 6px rgba(255,150,40,.5); }
+  .cover .art::after  { content:''; position:absolute; left:56%; top:40%; width:26%; height:46%;
+                        background:linear-gradient(180deg,rgba(255,190,90,.12),rgba(255,140,30,.28));
+                        clip-path:polygon(0 0,100% 30%,100% 100%,0 100%); }
+  .cover .door { position:absolute; left:50%; top:52%; transform:translate(-50%,-50%);
+                 filter:drop-shadow(0 0 10px rgba(0,0,0,.6)); opacity:.9; }
+  .play { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+                 border-radius:50%; background:rgba(0,0,0,.28);
+                 display:flex; align-items:center; justify-content:center; }
+  .play svg { fill:#fff; }
+  /* v9.8: 走马灯仅超长才启用——默认静止居中，JS 测宽超出才加 .scroll */
+  .lyric-run { display:inline-block; white-space:nowrap; }
+  .lyric-run.scroll { padding-left:100%; animation:lyric-marquee 14s linear infinite; animation-delay:-4s; }
+  @keyframes lyric-marquee { 0%{transform:translateX(0)} 100%{transform:translateX(-100%)} }
+  .music-time { display:none; }
+  .music-song { display:block; }
+
+  /* ===== 歌词态（默认）：5 行歌词 + 底部「播放按钮 | 歌曲名 - 作者 | 专辑图」 =====
+     底部行底边 362px 与右侧日期/农历块底边（.dates top:338 + 24）对齐；
+     专辑图置于最右并置底，播放按钮无底色 */
+  /* ===== 专辑态（v10.18 第二列上下滑切换）：大封面 + 时间 + 当前歌词行 + 歌手 =====
+     当前歌词固定在 AY(318)（时间下方、歌手上方），顶部 4 行歌词彻底隐藏，
+     绝不再跑到上方被大圆形封面遮挡 */
+  .cover { left:776px; top:318px; width:44px; height:44px; }
+  .cover .art { position:absolute; left:4px; top:4px; width:36px; height:36px; border-radius:50%; }
+  .cover .door { font-size:13px; }
+  .play { left:442px; top:326px; width:28px; height:28px; transform:none;
+          background:transparent; border-radius:0; }
+  .play svg { width:18px; height:18px; filter:drop-shadow(0 1px 2px rgba(0,0,0,.65)); }
+  .music-title    { left:410px; width:435px; top:26px;  height:48px; text-align:center; font-size:32px; font-weight:800; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.65); overflow:hidden; white-space:nowrap; }
+  .music-lyric2   { left:432px; width:391px; top:82px;  height:30px; text-align:center; font-size:22px; font-weight:400; color:rgba(255,255,255,.70); text-shadow:0 1px 2px rgba(0,0,0,.5); overflow:hidden; white-space:nowrap; }
+  .music-lyric3   { left:432px; width:391px; top:122px; height:28px; text-align:center; font-size:20px; font-weight:400; color:rgba(255,255,255,.56); text-shadow:0 1px 2px rgba(0,0,0,.5); overflow:hidden; white-space:nowrap; }
+  .music-lyric4   { left:432px; width:391px; top:160px; height:26px; text-align:center; font-size:18px; font-weight:400; color:rgba(255,255,255,.44); text-shadow:0 1px 2px rgba(0,0,0,.5); overflow:hidden; white-space:nowrap; }
+  .music-lyric5   { left:432px; width:391px; top:196px; height:24px; text-align:center; font-size:16px; font-weight:400; color:rgba(255,255,255,.32); text-shadow:0 1px 2px rgba(0,0,0,.5); overflow:hidden; white-space:nowrap; }
+  .music-song     { left:480px; width:286px; top:318px; height:44px; line-height:44px; text-align:left; overflow:hidden; white-space:nowrap; text-shadow:0 1px 3px rgba(0,0,0,.65); }
+  .music-song b   { font-size:22px; font-weight:800; color:#fff; }
+  .music-song span{ font-size:16px; font-weight:400; color:rgba(255,255,255,.66); }
+  .music-artist   { display:none; }
+
+  .stage.album-mode .cover { left:495px; top:45px; width:250px; height:250px; }
+  .stage.album-mode .cover .art { left:8px; top:8px; width:234px; height:234px; }
+  .stage.album-mode .cover .door { font-size:66px; }
+  .stage.album-mode .play { left:582px; top:132px; width:76px; height:76px;
+                            transform:none; background:rgba(0,0,0,.28); border-radius:50%; }
+  .stage.album-mode .play svg { width:30px; height:30px; filter:none; }
+  .stage.album-mode .music-time { display:block; left:410px; top:298px; width:435px; height:20px;
+                                  line-height:20px; text-align:center; font-size:13px;
+                                  color:rgba(255,255,255,.60); }
+  .stage.album-mode .music-title { left:410px; top:318px; width:435px; height:52px;
+                                   line-height:52px; text-align:center; font-size:36px;
+                                   font-weight:800; color:#fff; }
+  .stage.album-mode .music-lyric2,
+  .stage.album-mode .music-lyric3,
+  .stage.album-mode .music-lyric4,
+  .stage.album-mode .music-lyric5,
+  .stage.album-mode .music-song { display:none; }
+  .stage.album-mode .music-artist { display:block; left:410px; top:378px; width:435px; height:26px;
+                                    line-height:26px; text-align:center; font-size:18px;
+                                    color:rgba(255,255,255,.66); }
+
+  /* v10.20: 无音频播放时的待机文案（真机 MediaRemote 返回 NULL，保留 init 初始文本） */
+  .stage.standby .music-lyric2,
+  .stage.standby .music-lyric3,
+  .stage.standby .music-lyric4,
+  .stage.standby .music-lyric5,
+  .stage.standby .music-artist,
+  .stage.standby .music-time { display:none; }
+  .stage.standby .art-bg { display:none; }
+  .standby-btn { margin:0 0 22px; padding:8px 16px; font-size:12px; font-family:inherit;
+                 color:#7ef0b0; background:rgba(126,240,176,.08); border:1px solid rgba(126,240,176,.35);
+                 border-radius:8px; cursor:pointer; }
+  .standby-btn:hover { background:rgba(126,240,176,.16); }
+  .launch-toast { display:none; left:410px; top:220px; width:420px; height:40px; line-height:40px;
+                  text-align:center; font-size:16px; color:#7ef0b0; background:rgba(0,0,0,.75);
+                  border:1px solid rgba(126,240,176,.35); border-radius:8px; z-index:20; }
+
+  /* --- 右：天气 / 日期 --- */
+  .city    { left:830px; width:250px; top:42px;  text-align:center; font-size:17px; font-weight:600; color:rgba(255,255,255,.82); }
+  .city svg { display:inline-block; vertical-align:-2px; width:17px; height:17px; margin-right:3px; }
+  .wx-ico  { left:923px; top:80px; width:60px; height:60px; }
+  .temp    { left:830px; width:250px; top:140px; text-align:center; font-size:54px; font-weight:800; letter-spacing:-1px; }
+  .cond    { left:830px; width:250px; top:210px; text-align:center; font-size:16px; font-weight:600; color:rgba(255,255,255,.82); }
+  .cond b  { font-weight:500; color:rgba(255,255,255,.55); margin-left:6px; }
+  .wind    { left:830px; width:250px; top:234px; text-align:center; font-size:15px; color:rgba(255,255,255,.62); }
+  .wind svg { display:inline-block; vertical-align:-2px; width:15px; height:15px; margin-right:4px; }
+  .wx-sep  { left:885px; top:278px; width:135px; height:1px; background:rgba(255,255,255,.14); }
+  .datem   { left:830px; width:250px; top:294px; text-align:center; font-size:30px; font-weight:800; letter-spacing:.5px; }
+  .dates   { left:830px; width:250px; top:338px; height:24px; line-height:24px; text-align:center; font-size:16px; color:rgba(255,255,255,.6); }
+
+  /* --- 底部四宫格数据条 --- */
+  .bottom { left:0; right:0; top:434px; bottom:0; height:78px;
+            border-top:1px solid rgba(255,255,255,.10);
+            display:flex; align-items:center; }
+  .bcell { position:relative; flex:1; height:100%; display:flex; align-items:center; padding-left:18px; gap:10px; }
+  .bcell + .bcell::before { content:''; position:absolute; left:0; top:18px; bottom:18px; width:1px; background:rgba(255,255,255,.1); }
+  .bico { width:24px; height:30px; flex:0 0 24px; }
+  .bico svg { width:100%; height:100%; display:block; }
+  .btxt { display:flex; flex-direction:column; gap:3px; }
+  .btxt .k { font-size:11px; color:rgba(255,255,255,.5); white-space:nowrap; }
+  .btxt .v { font-size:17px; font-weight:800; color:#fff; white-space:nowrap; }
+  .btxt .v small { font-size:11px; font-weight:500; color:rgba(255,255,255,.55); }
+  .btxt .v em { font-style:normal; color:#7ef0b0; font-weight:800; }
+  .btxt .v { cursor:pointer; }
+  /* v8.5 胎压告警：<2.2 数字红 + 对应轮子胶囊红 */
+  .btxt .v em span.danger { color:#ff5252 !important; }
+  .bico rect.tfcap.danger, .bico rect.trcap.danger { fill:#ff5252 !important; }
+  /* v8.6 油耗告警：>10 数字红（默认白色，覆盖胎压 em 的绿色） */
+  .btxt .v #oilNum { color:#fff; }
+  .btxt .v #oilNum.danger { color:#ff5252 !important; }
+  .btxt .v#oilVal { cursor:pointer; }
+
+  /* ===== 模拟 Airaw「显示页面」固定区块 ===== */
+  .showpage { width:520px; max-width:100%; margin-top:22px; background:#f2f2f7; color:#1c1c1e;
+              border-radius:14px; overflow:hidden; box-shadow:0 16px 44px rgba(0,0,0,.45); font-size:13px; }
+  .showpage .sp-head { background:#ff9500; color:#fff; padding:11px 16px; font-size:15px; font-weight:600;
+                       display:flex; align-items:center; justify-content:space-between; }
+  .showpage .sp-head small { font-weight:400; opacity:.9; font-size:11px; }
+  .showpage .sp-group { padding:14px 16px 8px; color:#6c6c70; font-size:11.5px; font-weight:600; letter-spacing:.3px; }
+  .showpage .sp-note { padding:0 16px 12px; color:#6c6c70; font-size:11px; line-height:1.5; }
+  .showpage .sp-card { background:#fff; margin:0 16px 12px; border-radius:10px; overflow:hidden; }
+  .showpage .sp-row { padding:10px 14px; border-top:1px solid #e5e5ea; display:flex; align-items:center;
+                      justify-content:space-between; gap:10px; }
+  .showpage .sp-row:first-child { border-top:0; }
+  .showpage .sp-seg { display:flex; background:#e9e9ee; border-radius:8px; padding:2px; width:100%; }
+  .showpage .sp-seg span { flex:1; text-align:center; padding:6px 0; font-size:12.5px; color:#3a3a3c; border-radius:6px; }
+  .showpage .sp-seg span.act { background:#fff; font-weight:600; box-shadow:0 1px 3px rgba(0,0,0,.12); }
+  .showpage .sp-val { font-size:13px; color:#1c1c1e; font-weight:500; }
+  .showpage .sp-bar { flex:1; height:3px; background:#e5e5ea; border-radius:2px; position:relative; margin:0 8px; }
+  .showpage .sp-bar i { position:absolute; left:0; top:-4px; height:11px; width:11px; border-radius:50%;
+                        background:#ff9500; box-shadow:0 1px 3px rgba(0,0,0,.25); }
+
+  /* ===== 说明区 ===== */
+  .notes { width:1080px; max-width:100%; margin-top:22px; }
+  .notes h2 { font-size:14px; color:#cfe0da; margin:14px 0 7px; font-weight:600; }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th, td { text-align:left; padding:8px 11px; border-bottom:1px solid #1a2826; color:#b9c8c3; line-height:1.6; }
+  th { color:#6f807d; font-weight:500; width:120px; }
+  .tag { display:inline-block; padding:2px 7px; border-radius:9px; font-size:10.5px; margin-right:5px; }
+  .tag.fact { background:#123a2a; color:#7ee0a0; }
+  .tag.draw { background:#1a2c3a; color:#7ec0e0; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <!-- 竖向分隔线（真机 tag850/851：x=410 / x=830） -->
+    <div style="left:410px;top:8px;height:418px;width:1px;background:rgba(255,255,255,.10);"></div>
+    <div style="left:830px;top:8px;height:418px;width:1px;background:rgba(255,255,255,.10);"></div>
+
+    <!-- 车型 + 车牌（v8.4: 车型名前的 BMW 圆标已去掉） -->
+    <div class="model w">BMW 325Li</div>
+    <div class="plate">闽A4820D</div>
+
+    <!-- 绿色 BMW 车图：双缓冲（ghost 离场 + carImg 进场），点击左出右进 -->
+    <div class="car-lane">
+      <div class="car car-ghost" id="carGhost" aria-hidden="true"></div>
+      <div class="car" id="carImg" title="点击车图：旧车向左开出、新车从右开进"></div>
+    </div>
+
+    <!-- 左下：续航 / 油量 -->
+    <div class="lbl-range g">剩余续航</div>
+    <div class="lbl-fuel g">剩余油量</div>
+    <div class="v-range w" id="vRange" title="点击切换续航演示告警">313</div><div class="u-range">km</div>
+    <div class="v-fuel w" id="vFuel" title="点击切换油量演示告警">52%</div><div class="u-fuel">27 L</div>
+
+    <!-- 加油机图标（描边） + 油量条 -->
+    <div class="fuel-ico">
+      <svg viewBox="0 0 40 32"><g class="gline">
+        <rect x="3" y="4" width="18" height="24" rx="3"/>
+        <rect x="7" y="9" width="10" height="5" rx="1"/>
+        <path d="M1 29h22"/>
+        <path d="M27 5h5c3 0 4 3 4 6 0 4-4 5-6 8-2 3 3 4 0 8"/>
+      </g></svg>
+    </div>
+    <div class="fuelbar"><i id="fuelFill"></i></div>
+
+    <!-- 地址 pin + 地址 + 更新时间 -->
+    <div class="loc-ico">
+      <svg viewBox="0 0 15 18"><path d="M7.5 1 C3.5 1 1 3.6 1 7.3 C1 12 7.5 17 7.5 17 C7.5 17 14 12 14 7.3 C14 3.6 11.5 1 7.5 1 Z" fill="#f5f5f5"/><circle cx="7.5" cy="7.2" r="2.6" fill="#000"/></svg>
+    </div>
+    <div class="addr">闽侯县高新大道9号星网锐捷科技园三期</div>
+    <div class="upd">08:51 更新</div>
+
+    <!-- 中：v10.18 默认歌词态；第二列上下滑切到专辑态（大封面 + 时间 + 当前歌词行 + 歌手） -->
+    <div class="cover" id="coverBox">
+      <svg viewBox="0 0 250 250" style="position:absolute;inset:0;width:100%;height:100%;">
+        <circle cx="125" cy="125" r="118" fill="none" stroke="rgba(255,255,255,.20)" stroke-width="4.5"/>
+        <circle cx="125" cy="125" r="118" fill="none" stroke="#7ef0b0" stroke-width="4.5" stroke-linecap="round"
+                stroke-dasharray="742" stroke-dashoffset="205" transform="rotate(-90 125 125)"/>
+        <circle cx="125" cy="9" r="5" fill="#fff"/>
+      </svg>
+      <div class="art art-bg"><div class="door">🚪</div></div>
+    </div>
+    <div class="play" id="playBtn"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>
+    <div class="music-time">02:33 / 04:23</div>
+    <div class="music-title w"><span class="lyric-run" id="lyricTxt">尊贵的宝马车主</span></div>
+    <div class="music-lyric2" id="lyric2Txt"></div>
+    <div class="music-lyric3" id="lyric3Txt"></div>
+    <div class="music-lyric4" id="lyric4Txt"></div>
+    <div class="music-lyric5" id="lyric5Txt"></div>
+    <div class="music-song" id="songTxt"><b id="songNameTxt">轻点一下，音乐马上就来</b><span id="metaArtistTxt"></span></div>
+    <div class="music-artist" id="artistTxt">蔡健雅</div>
+    <div class="launch-toast" id="launchToast">正在启动音频应用并播放…</div>
+
+    <!-- 右：天气 / 日期 -->
+    <div class="city">
+      <svg viewBox="0 0 15 18"><path d="M7.5 1 C3.5 1 1 3.6 1 7.3 C1 12 7.5 17 7.5 17 C7.5 17 14 12 14 7.3 C14 3.6 11.5 1 7.5 1 Z" fill="#f5f5f5"/><circle cx="7.5" cy="7.2" r="2.6" fill="#000"/></svg>福州
+    </div>
+    <!-- 月亮 + 云（Core Graphics 绘制等效） -->
+    <div class="wx-ico">
+      <svg viewBox="0 0 55 55">
+        <defs><mask id="crescent"><rect width="55" height="55" fill="#000"/><circle cx="38" cy="18" r="14" fill="#fff"/><circle cx="30" cy="13" r="13" fill="#000"/></mask></defs>
+        <circle cx="38" cy="18" r="14" fill="#ffd166" mask="url(#crescent)"/>
+        <g fill="#f2f4f6">
+          <circle cx="14" cy="38" r="11"/><circle cx="28" cy="33" r="10"/><circle cx="42" cy="38" r="10"/>
+          <rect x="8" y="38" width="40" height="9" rx="4"/>
+        </g>
+      </svg>
+    </div>
+    <div class="temp w">22°C</div>
+    <div class="cond">阴<b>11° / 22°</b></div>
+    <div class="wind"><svg viewBox="0 0 26 26"><g class="wline"><path d="M2 8h14a3 3 0 1 0-3-3"/><path d="M2 13h18a3 3 0 1 1-3 3"/><path d="M2 18h11a3 3 0 1 1-3 3"/></g></svg>9 km/h</div>
+    <div class="wx-sep"></div>
+    <div class="datem w">12月23日</div>
+    <div class="dates">周二 · 冬月初四</div>
+
+    <!-- 底部四宫格（描边图标，与真机 Core Graphics 一致） -->
+    <div class="bottom">
+      <div class="bcell">
+        <div class="bico"><svg viewBox="0 0 24 30"><g class="gline"><path d="M3 20a9 9 0 1 1 18 0"/><path d="M3 20l1.5-2M8 12l.8-2M12 11l0-2M16 12l-.8-2M21 20l-1.5-2"/><path d="M12 20l5-6"/><circle cx="12" cy="20" r="1.6" fill="#7ef0b0" stroke="none"/></g></svg></div>
+        <div class="btxt"><span class="k">总里程</span><span class="v">79,953 <small>km</small></span></div>
+      </div>
+      <div class="bcell">
+        <div class="bico"><svg viewBox="0 0 24 30"><g class="gline"><path d="M4 27V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v22"/><path d="M4 12h12"/><path d="M16 9h3l2 3v6a2 2 0 0 1-4 0v-3h-1"/><path d="M2 27h16"/></g></svg></div>
+        <div class="btxt"><span class="k">平均油耗</span><span class="v" id="oilVal" title="点击切换油耗演示"><em id="oilNum">11.1</em> <small>L/100km</small></span></div>
+      </div>
+      <div class="bcell">
+        <div class="bico"><svg viewBox="0 0 24 30"><g class="wline"><rect x="7.4" y="2" width="9.2" height="26" rx="4"/><rect x="8.9" y="4.5" width="6.2" height="6" rx="1"/><rect x="9.3" y="18.6" width="5.4" height="5.1" rx="1"/><path d="M7.4 13.8h-1.6M16.6 13.8h1.6"/></g><rect class="tfcap" x="5.9" y="4.8" width="3.2" height="7.5" rx="1.6" fill="#7ef0b0"/><rect class="tfcap" x="14.9" y="4.8" width="3.2" height="7.5" rx="1.6" fill="#7ef0b0"/></div>
+        <div class="btxt"><span class="k">左前 / 右前</span><span class="v" id="tireFront" title="点击切换胎压演示"><em><span id="tfL">2.5</span> / <span id="tfR">2.6</span></em> <small>bar</small></span></div>
+      </div>
+      <div class="bcell">
+        <div class="bico"><svg viewBox="0 0 24 30"><g class="wline"><rect x="7.4" y="2" width="9.2" height="26" rx="4"/><rect x="8.9" y="4.5" width="6.2" height="6" rx="1"/><rect x="9.3" y="18.6" width="5.4" height="5.1" rx="1"/><path d="M7.4 13.8h-1.6M16.6 13.8h1.6"/></g><rect class="trcap" x="5.9" y="18" width="3.2" height="7.5" rx="1.6" fill="#7ef0b0"/><rect class="trcap" x="14.9" y="18" width="3.2" height="7.5" rx="1.6" fill="#7ef0b0"/></div>
+        <div class="btxt"><span class="k">左后 / 右后</span><span class="v" id="tireRear" title="点击切换胎压演示"><em><span id="trL">2.5</span> / <span id="trR">2.5</span></em> <small>bar</small></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Airaw 宿主固定「显示页面」区块 -->
+  <div class="showpage" id="showPage">
+    <div class="sp-head"><span>显示页面</span><small>Airaw 宿主固定区块</small></div>
+    <div class="sp-group">显示页面</div>
+    <div class="sp-card">
+      <div class="sp-row"><div class="sp-seg"><span class="act">全部页面</span><span>指定页面</span></div></div>
+      <div class="sp-row"><span class="sp-val">#　页码</span><span class="sp-val">1</span></div>
+    </div>
+    <div class="sp-note">选择“全部页面”后，此小部件会显示在所有 CarPlay 页面上；选择“指定页面”后，仅显示在下方输入的页码上。</div>
+    <div class="sp-group">位置与大小</div>
+    <div class="sp-card">
+      <div class="sp-row"><span>↔ X 坐标</span><span class="sp-bar"><i style="left:0%"></i></span><span class="sp-val">0</span></div>
+      <div class="sp-row"><span>↕ Y 坐标</span><span class="sp-bar"><i style="left:0%"></i></span><span class="sp-val">0</span></div>
+      <div class="sp-row"><span>⬌ 宽度</span><span class="sp-bar"><i style="left:88%"></i></span><span class="sp-val">580</span></div>
+      <div class="sp-row"><span>⬍ Height</span><span class="sp-bar"><i style="left:88%"></i></span><span class="sp-val">240</span></div>
+      <div class="sp-row"><span>🔍 缩放：%!%%%</span><span style="flex:1"></span><span class="sp-val">100</span></div>
+    </div>
+    <div class="sp-note">说明：真机 Airaw 的「小部件放置预览」与「显示页面」由宿主 App 固定渲染，Config.plist 的自定义项（如 Color customization）排在「显示页面」之后。</div>
+  </div>
+
+  <div class="notes">
+    <h2>图标绘制说明</h2>
+    <table>
+      <tr><th>里程表</th><td><span class="tag draw">Core Graphics</span>半圆弧 + 5 条径向刻度 + 指针 + 中心圆点，绿色描边（替代原 gauge.fill 填充图标）。</td></tr>
+      <tr><th>加油机</th><td><span class="tag draw">Core Graphics</span>圆角泵身 + 显示屏 + 底座 + 右侧油枪软管，绿色描边（替代原 fuelpump.fill）。油量条左侧亦新增此图标。</td></tr>
+      <tr><th>车侧胎压</th><td><span class="tag draw">Core Graphics</span>竖向圆角车身 + 上下挡风玻璃框 + 两侧后视镜 + 左右两个竖向绿色胶囊（前胎在顶 / 后胎在底），按参考图 1:1 重绘。</td></tr>
+      <tr><th>天气图标</th><td><span class="tag draw">Core Graphics</span>黄色弯月（even-odd 填充）+ 三层云朵圆，匹配效果图晴夜图标（替代 SF Symbol）。</td></tr>
+      <tr><th>定位 / 风速</th><td><span class="tag draw">Core Graphics</span>定位 pin（实心水滴 + 镂空圆心）+ 三条带弧风速线，通过 NSTextAttachment 内联到文字前（替代 emoji 📍 / 🌬）。</td></tr>
+      <tr><th>点击换车 <span style="color:#7ef0b0">v8.1</span></th><td><span class="tag draw">透明命中区</span>整张车图覆盖一个透明命中区（tag902），无可见按钮。点击车图任意位置即重读目录 <b>/var/jb/var/mobile/Library/SUMusicWidget/Images/</b> 并按文件名自然序切下一张；仅用 tag + viewWithTag，零 ivar、不碰配置页。</td></tr>
+      <tr><th>告警变色 <span style="color:#ff5252">v8.4</span></th><td><span class="tag fact">动态</span>剩余续航 &lt;100km 时数字变红（tag821）；剩余油量 &lt;30% 时进度条变红（tag827）。预览中点击续航/油量数字可切换数值验证。<b>车型名 BMW 325Li 前的 BMW 圆标已去掉</b>（tag828 隐藏）。</td></tr>
+      <tr><th>胎压告警 <span style="color:#ff5252">v8.5</span></th><td><span class="tag draw">Core Graphics</span>四个胎压值任一 &lt;2.2bar 时，<b>该数字变红</b>（富文本 tag807/808）+ <b>对应轮子胶囊变红</b>（重绘 axs_icon_car_tinted，tag811/812），左右独立判断。预览中点击前/后胎数字可切换验证。</td></tr>
+      <tr><th>油耗告警 <span style="color:#ff5252">v8.6</span></th><td><span class="tag fact">动态</span>平均油耗 &gt;10 L/100km 时数字变红（tag806，富文本按数值判断，去箭头后取 float 值）。预览中点击油耗数字可切换验证。</td></tr>
+      <tr><th>车图优化 <span style="color:#7ef0b0">v8.7</span></th><td><span class="tag draw">图片资源</span>12 张 BMW cutout 已裁掉透明留白、按主体等比 contain 到 900×382（与绿色宝马同规格、2px 边距），显示大小一致。优化图在 <b>Preview/cars/</b>，也可放入真机 Images 目录。点击车图可循环预览全部 13 张。</td></tr>
+      <tr><th>车图优化 <span style="color:#7ef0b0">v8.9</span></th><td><span class="tag draw">图片资源</span>30 张：TinyPNG 风格单次量化（256 色 FASTOCTREE + Floyd-Steinberg 抖动 + 原始 Alpha 保留）→ AI 抠图 → 裁留白等比 contain 到 900×382（与绿色宝马同规格）。修复 v8.8 二次量化无抖动导致的发糊（PSNR 20–26dB → 36–39dB），169.5MB → 6.5MB（-96%）。最终图在 <b>Preview/cars30/</b>，点击车图循环预览全部 31 张。</td></tr>
+      <tr><th>车图清空 <span style="color:#ff5252">v9.0</span></th><td><span class="tag draw">数据清理</span>按用户要求删除全部 30 张车图的所有副本：Downloads/剪贴板原始文件、input/cutout/compressed/final 中间产物、Preview/cars30/ 预览图，均移入废纸篓（可恢复）。轮播改回仅绿色宝马一张；widget 二进制未改，真机 Images 目录里的图需自行删除。</td></tr>
+      <tr><th>封面防闪 <span style="color:#ff5252">v9.1</span></th><td><span class="tag fact">动态</span>MediaRemote 每秒发进度通知触发 getMusicInfo，原逻辑每次都重解码封面 + 重算主题色导致封面闪烁。改为 associated object 缓存封面字节，仅在切歌（数据变化）时更新，零 ivar。</td></tr>
+      <tr><th>字号调整 <span style="color:#7ef0b0">v9.2</span></th><td><span class="tag fact">布局</span>第三列天气与日期整体放大约 15%：城市 15→17、图标 55→60、温度 48→54、描述 14→16、风速 13→15、日期 26→30、农历 14→16（原生 AF 基准 + HTML 同步），并微调 y 坐标与 frame 高度防止裁切重叠。</td></tr>
+      
+      
+      
+      <tr><th>上车自动播放 <span style="color:#7ef0b0">v10.24</span></th><td><span class="tag fact">自动化</span>无需再点第二列：widget 创建（CarPlay 连接）后 <b>2 秒</b>调用 <code>axs_autoTryPlayOnIdle()</code>，无曲目时直接拉起 <code>com.yeelion.kwplayersimple</code> 并补发 Play；1 秒轮询里每 <b>5 秒</b>兜底检查一次，直到出现曲目或累计 <b>4 次</b>尝试失败为止。<b>防打扰</b>：一旦本进程出现过 NowPlaying 曲目即置 <code>everHadTrack=YES</code>，之后不再自动干预，用户手动暂停不会被重新拉起；<code>axs_autoLaunchAndPlay()</code> 的 <code>launching</code> 锁防止轮询与点击并发重复拉起。<b>开关</b>：<code>/var/jb/var/mobile/Library/SUMusicWidget/auto_play_on_connect.txt</code> 写 <code>0</code> / <code>false</code> / <code>NO</code> 即关闭（默认开启）。纯 C 静态函数，<b>零新增 ivar、零新增 ObjC 方法</b>。</td></tr>
+      <tr><th>待机底部提示文案 <span style="color:#7ef0b0">v10.23</span></th><td><span class="tag fact">文案</span>底部行中间 <code>bigTitleLabel</code> 初始文本由「天道酬勤 开心就好」改为 <b>「轻点一下，音乐马上就来」</b>，与 v10.21/v10.22「无音频时点击第二列拉起 <code>com.yeelion.kwplayersimple</code> 并播放」形成直接引导；顶部第 1 行仍为「尊贵的宝马车主」。有音频播放时正常显示歌名与作者，不受影响。</td></tr>
+      <tr><th>默认启动音频 App <span style="color:#7ef0b0">v10.22</span></th><td><span class="tag fact">配置</span>按用户指定，无音频时点击第二列<b>默认启动 <code>com.yeelion.kwplayersimple</code></b>（不再做已装 App 猜测）；若 <code>/var/jb/var/mobile/Library/SUMusicWidget/auto_play_app.txt</code> 存在且非空，则以该文件内容为准，方便随时更换目标 App 而无需重装 deb。</td></tr>
+      <tr><th>无音频时点第二列启动播放 <span style="color:#7ef0b0">v10.21</span></th><td><span class="tag fact">交互</span>原 <code>playOrPauseGesture:</code> 在无音频 App 时发 <code>TogglePlayPause</code> 没有任何对象响应。现点击第二列先用 <code>MRMediaRemoteGetNowPlayingInfo</code> 判断是否有曲目（Title / Artist / Duration）：<b>有曲目</b>→保持原播放/暂停；<b>无曲目</b>→按 <code>/var/jb/var/mobile/Library/SUMusicWidget/auto_play_app.txt</code> 中的 Bundle ID 启动音频 App，通过 <code>dlopen</code> 调用私有 <code>SBSLaunchApplicationWithIdentifier</code>；随后延迟 1.2 秒起每 0.5 秒补发 <code>MRMediaRemoteCommandPlay</code>、并用 <code>MRMediaRemoteGetNowPlayingApplicationIsPlaying</code> 检测，开始播放即停（最长 6 秒，防重复触发）。纯 C 静态函数 + 局部 block，<b>零新增 ivar、零新增 ObjC 方法</b>，ObjC 元数据与稳定基线一致。若 SpringBoard 因授权拒绝拉起，仍会兜底发系统 Play 命令尝试唤醒上次播放的 App。</td></tr>
+      <tr><th>无音频播放待机文案 <span style="color:#7ef0b0">v10.20</span></th><td><span class="tag fact">文案</span>手机端未启动音频应用时，MediaRemote 返回 NULL、<code>axs_applyNowPlayingInfo:</code> 不执行，第二列保留控件初始文本：顶部第 1 行歌词位改为 <b>「尊贵的宝马车主」</b>，底部行中间改为 <b>「天道酬勤 开心就好」</b>（无「 - 作者」后缀），播放按钮显示播放三角、专辑图为空圆；其余逻辑与零 ivar 契约不变。预览页提供「模拟无音频播放 / 模拟音乐播放」切换按钮，默认展示待机文案。</td></tr>
+      <tr><th>车图选择持久化（下次上车保留） <span style="color:#7ef0b0">v10.19</span></th><td><span class="tag fact">持久化</span>修复「每次上车汽车图标都回到默认绿色宝马」：切换车图后把所选<b>文件名</b>写入 <code>/var/jb/var/mobile/Library/SUMusicWidget/selected_car.txt</code>（内置绿色宝马记作 <code>__default__</code>），Airaw 重建 widget 实例时 <code>axs_reloadPhotosArray</code> 读取该文件并在车图数组中按文件名定位、恢复 <code>photoIndex</code>；点击车图、第一/三列上下滑及 <code>axs_showPhoto</code> 所有切换路径均即时保存。<b>按文件名而非索引保存</b>， Images 目录新增 / 排序变化都不会错位；文件缺失或图片被删时回退默认图。<b>零新增 ivar</b>（文件级 static 键数组 + 文本文件），ObjC 核心元数据与 v10.9 完全一致。预览页同步用 <code>localStorage</code> 记住所选车图，刷新后仍保留。</td></tr>
+      <tr><th>恢复手动上下滑双态 + 修复专辑态歌词跑位 <span style="color:#7ef0b0">v10.18</span></th><td><span class="tag fact">修复</span>按用户要求<b>保留第二列上下滑切换「歌词态 / 专辑态」，默认显示歌词态</b>；彻底删除会导致状态错乱的自动判定（<code>axs_detectLyricMode</code> 曾作为副作用改写 <code>axsLyricMode</code>，使手动专辑态下未触发 <code>layoutMusicWidget</code> 重排，歌词仍按歌词态顶部坐标 <code>AY(26)</code> 绘制，被大圆形封面遮挡）。<b>根因修复</b>：① <code>axsLyricMode</code> 初值 YES，仅由第二列上下滑切换，不再有任何自动判定；② <code>layoutMusicWidget</code> 每次都对第二列全部子视图（<code>titleLabel</code> / <code>bigTitleLabel</code> / <code>artistLabel</code> / <code>circleView</code> / <code>artworkView</code> / <code>playPauseView</code> / tag 701·702·704·705 歌词行 / tag 703 时间）执行<b>完整重置</b>后再按当前态布局，两态绝不混搭；③ 专辑态下顶部 4 行歌词恒隐藏清空，<b>当前歌词行固定在时间下方 <code>AY(318)</code>、歌手上方</b>（即真机红框位置），无歌词时回退歌名；专辑态底部仍显示 <code>歌手--歌曲</code>。<b>零新增 ivar</b>，ObjC 核心元数据与 v10.9 完全一致（<code>__objc_ivar=0x160</code>、<code>__objc_const=0x2160</code>、<code>__objc_data=0x280</code>、<code>__objc_classlist=0x40</code>）。预览页同步恢复第二列上下滑 / 滚轮切态，默认歌词态。</td></tr>
+      <tr><th>删除所有双态判断，默认始终歌词态 <span style="color:#7ef0b0">v10.17</span></th><td><span class="tag fact">重构</span>按用户要求<b>删除全部专辑态 / 歌词态判断与切换</b>：移除 <code>axs_detectLyricMode</code>、<code>axs_isInstrumentalPrompt</code>、<code>axs_isSongTitleLike</code>、<code>axs_hasLyricShape</code>、<code>axs_hasLyricPunctuation</code> 及全部静态判定状态（<code>axsLyricMode</code> / <code>axsLyricSongKey</code> / <code>axsLyricPrevTitle</code> / <code>axsLyricLocked</code> / <code>axsManualLyricMode</code>）；移除第二列上下滑切态代码（上下滑恢复只切第一列车图），移除 <code>layoutMusicWidget</code> 与 <code>axs_applyNowPlayingInfo:</code> 中的专辑态分支。<b>第二列永远只渲染歌词态</b>：上方 5 行真实 LRC 歌词（当前行 + 后续 4 行，App 当前行锚定同步），底部一行「无底色播放按钮 → 歌曲名 - 作者 → 置底专辑图」，底边与第三列日期/农历块对齐。<b>零新增 ivar</b>，ObjC 核心元数据与 v10.9 完全一致（<code>__objc_ivar=0x160</code>、<code>__objc_const=0x2160</code>、<code>__objc_data=0x280</code>、<code>__objc_classlist=0x40</code>）。预览页同步移除专辑态按钮、双态 CSS 与滚轮/上下滑切态逻辑。</td></tr>
+      <tr><th>实时歌词行锚定 LRC，消除高亮慢半拍 <span style="color:#7ef0b0">v10.16</span></th><td><span class="tag fact">修复</span>修复「有真实歌词了，但当前高亮行慢半拍」。<b>根因</b>：MediaRemote 的 <code>ElapsedTime</code> 与 1 秒轮询会滞后于实际演唱，且不同音源/版本的时间轴可能与在线 LRC 整体偏移。<b>修复</b>：以 App 实时推送在 <code>Title</code> 中的<b>当前演唱行</b>为锚点，<code>axs_lrcAnchorIndex</code> 归一化后在线 LRC 缓存中匹配该行（精确匹配或 ≥4 字包含匹配，副歌重复时取最接近已播时间的那一次），返回<b>该行 + 紧随其后的 4 行真实 LRC</b>；高亮行与演唱严格同步，后续 4 行仍是真实顺序。锚点未匹配时回退到「已播秒数 + 0.8 秒前瞻补偿」定位。<b>零新增 ivar</b>，ObjC 元数据不变。</td></tr>
+      <tr><th>在线 LRC 真实 5 行后续歌词（按播放进度同步） <span style="color:#7ef0b0">v10.15</span></th><td><span class="tag fact">动态</span><b>不再等待 App 推送多行 Title</b>。按当前「歌手 + 歌曲」通过网易云公开搜索 / 歌词接口拉取带时间戳的 <b>LRC</b>，以歌名、歌手、时长综合评分选定最佳匹配，缓存于文件级 static 变量（<b>零新增 ivar</b>）；解析 <code>[mm:ss.xxx]</code> 时间戳、过滤作词/作曲等元信息行，再<b>用 MediaRemote 的已播秒数定位当前行，取当前行 + 后续 4 行共 5 行真实歌词</b>（当前行 AF32 加粗纯白、后 4 行渐小变灰）。复用现有 1 秒轮询每秒同步进度，切歌自动重新匹配；网络未就绪或无 LRC 时回退到 v10.14 的「仅显示 Title 中真实行」，绝不伪造历史行。预览中展示的 5 行即真机在线 LRC 的效果。</td></tr>
+      <tr><th>歌词行只用真实推送内容，取消历史伪造行 <span style="color:#7ef0b0">v10.14</span></th><td><span class="tag fact">修复</span>修复真机「<b>只有第一行歌词与当前播放一致，第二行及以后完全对不上</b>」。<b>根因</b>：MediaRemote 没有「后续歌词」字段，绝大多数音乐 App 只在 <code>Title</code> 里推送<b>当前一句</b>；旧版 <code>axs_lyricWindow</code> 在单行推送时把<b>之前已唱过的旧歌词</b>依次下移当作第 2~5 行显示，所以第二行其实是上一句，必然与播放进度错位。<b>修复</b>：彻底删除历史滚动缓存，<code>axs_splitLyricLines</code> 只返回当前 Title 中真实包含的歌词行（最多 5 行）——App 推多行时按真实内容显示 1~5 行；<b>App 只推当前一行时，该行垂直居中显示，第 2~5 行清空并隐藏</b>，不再伪造任何上下文。零新增 ivar，底部行与专辑态不变。</td></tr>
+      <tr><th>歌词态底部重排：播放按钮 - 歌曲名 - 作者 - 专辑图 <span style="color:#7ef0b0">v10.13</span></th><td><span class="tag fact">布局</span>歌词态底部一行从左到右依次改为 <b>暂停/播放按钮 →「歌曲名称 - 歌曲作者」→ 专辑图</b>：① 播放按钮从封面中央拆出独立置于最左，<b>取消黑色半透明底色</b>（<code>backgroundColor = clearColor</code>、<code>cornerRadius = 0</code>），仅保留白色模板图标；② 歌曲名与作者用 <code> - </code> 连接（<code>bigTitleLabel</code> attributedString，歌名白色粗体、连接符与作者灰色小字）；③ 44px 圆形专辑图（进度环 + 封面）移到最右、<b>置底</b>，底边仍与右侧日期/农历块底边严格对齐 <code>AY(362)</code>，不再叠加播放按钮。专辑突出态布局与底色不变，<b>零新增 ivar</b>。</td></tr>
+      <tr><th>歌词 5 行 + 底部单行元信息 <span style="color:#7ef0b0">v10.12</span></th><td><span class="tag fact">布局</span>歌词态由 3 行扩展为 <b>5 行歌词列表</b>：当前行 AF(32) 加粗纯白，后续四行 AF(22)/AF(20)/AF(18)/AF(16) 依次变小、70%/56%/44%/32% 灰，单行 Title 用 static 5 行滚动窗口补上下文，多行 Title 按换行拆出真实 5 行。<b>底部改为单行</b>：44px 小封面 + <b>歌曲名（白色粗体）与作者（灰色小字）同一行显示</b>（复用 <code>bigTitleLabel</code> 的 attributedString，<code>artistLabel</code> 隐藏），底部行底边 <code>AY(362)</code> <b>与右侧日期/农历块底边（<code>AY(338)+AF(24)</code>）严格底部对齐</b>。新增两行歌词标签用 tag 704/705（避开 tag703 时间标签），<b>零新增 ivar</b>，专辑态布局不变。</td></tr>
+      <tr><th>歌词 / 纯音乐分层判定 <span style="color:#7ef0b0">v10.11</span></th><td><span class="tag fact">动态</span>推翻原先粗糙的「<code>Title≥11字</code> / <code>Artist含--</code>」猜测式判定，改为<b>拿 Title 与 Artist 拆出的歌曲名做对照</b>的分层判定（MediaRemote 无独立歌词字段）：<br><b style="color:#ffb347">→ 专辑态（无歌词）</b>：① Title 含「纯音乐」/「Instrumental」等占位提示；② Title 等于或包含歌曲名（含 <code>歌名 (Live)</code> 等无歌词标点的变体）；③ Title 是 <code>歌手 - 歌曲</code> 元信息；④ 同曲内 Title 切回歌名或纯音乐提示。<br><b style="color:#7ef0b0">→ 歌词态（有歌词）</b>：① Title 含换行（多行歌词）；② Title 含中文/英文歌词标点（<code>，。！？、；：,.!?;:</code>）；③ Title ≥ 8 字且不是歌名/元信息；④ 同曲内 Title 变化为非元信息、非纯音乐提示的字符串（最强信号，短歌词也能识别）。<br>切歌重置锁定与手动选择；<b>第二列上下滑仍可手动锁定本曲两态</b>作为最终兜底。纯 C static 函数，<b>零新增 ivar</b>，ObjC 元数据与 v10.9 完全一致。</td></tr>
+      <tr><th>纯音乐提示自动回专辑态 <span style="color:#7ef0b0">v10.10</span></th><td><span class="tag fact">动态</span>当音乐 App 在 Title 字段推送 <b>「该歌曲为纯音乐请欣赏」</b>（或含「纯音乐」/「Instrumental」）这类无歌词占位文案时，第二列<b>立即切换到专辑突出态</b>（大封面居中 + 时间 + 歌曲名 + 歌手），不再把提示语当成歌词行渲染。新增 <code>axs_isInstrumentalPrompt</code>，在 <code>axs_detectLyricMode</code> 与 <code>axs_applyNowPlayingInfo</code> 两处校验，<b>优先级高于歌词态锁定与手动上下滑选择</b>，并清除本曲 <code>axsManualLyricMode</code>；切到下一首后恢复自动多信号判定。纯 C static 函数，<b>零新增 ivar</b>，ObjC 元数据与 v10.9 完全一致。</td></tr>
+      <tr><th>设置页预览第二列实时刷新 <span style="color:#7ef0b0">v10.9</span></th><td><span class="tag fact">动态</span>修复 Airaw「小部件放置预览」里<b>点击车图会实时切换，但第二列歌名 / 歌词 / 播放暂停状态停在首次快照</b>的问题。<b>根因</b>：设置页预览是真实 widget 实例，但所在宿主进程收不到 MediaRemote 的 NowPlaying 通知，而原 30 秒 <code>refreshTimer</code> 只刷新天气与 BMW 桥接、不拉音乐。<b>修复</b>：<code>refreshTimer</code> 改为 <b>1 秒</b>主动轮询 <code>playerStatus</code> + <code>axs_pollNowPlayingInfo</code>（MediaRemote 主动 XPC 查询），把 <code>getMusicInfo:</code> 拆成 <code>axs_applyNowPlayingInfo:allowAnimation:</code>——轮询路径只更新歌名 / 歌词行 / 真实已播时间与播放暂停图标，<b>不驱动 updateAnimation</b>，避免进度环 2 倍速；天气与 BMW 桥接仍每 30 秒刷新。<b>零新增 ivar、零新增 timer 对象</b>，二进制 ObjC 元数据与 v10.8 完全一致（<code>__objc_ivar=0x160</code>、<code>__objc_const=0x2160</code>、<code>__objc_data=0x280</code>），CarPlay 侧原通知链路不变。</td></tr>
+      <tr><th>点击车图「左出右进」动画 <span style="color:#7ef0b0">v10.8</span></th><td><span class="tag draw">UIView 动画</span>点击汽车图标时，<b>旧车向左加速开出（0.42s easeIn）、新车从右侧减速驶入（0.46s easeOut，延迟 0.04s）</b>，呈「开走 / 开来」的驾驶感，替代原来的淡入淡出。真机把 <code>axs_reloadPhotos</code> 拆为「重建数组 + 显示」两步（避免点击时先闪一次淡入），用临时 <code>UIImageView</code>（tag 903，动画结束移除）承载离场车，复用 <code>photoColumn.clipsToBounds=YES</code> 裁剪保证不越出第一列；<b>零新增 ivar、零新增手势对象</b>，快速连点先清理上一次离场视图防叠加。第一/三列上下滑切图与左右滑切歌逻辑不变。预览中点击车图可循环体验 <b>31 张</b>：默认绿色宝马 <code>bmw.png</code> + 30 张优化车图，来源 <code>/Users/xiongjinfei/WorkBuddy/2026-12-21-09-35-29/bmw_cutout_30/bmw_30_final_900x382/</code>（已复制到 <code>Preview/cars30/</code> 供静态预览服务读取，并预加载 + <code>decode()</code> 防解码掉帧）。<b>预览动画再优化</b>：改用双缓冲常驻层 + Web Animations API（纯 <code>translate3d</code> 合成器动画、进出同一条曲线同步、onfinish 精确收尾、连点即时打断），消除克隆 DOM / 强制 reflow / 540ms 硬锁带来的顿挫；真机仍读 Images 目录，deb 不含这些图片。</td></tr>
+      <tr><th>第二列上下滑动切换两态 <span style="color:#7ef0b0">v10.7</span></th><td><span class="tag fact">手势</span>在<b>第二列（音乐列）上下滑动</b>即可在「专辑态」与「歌词态」之间切换：复用真机已有的 <code>swipeUp</code> / <code>swipeDown</code> 手势，命中 <code>axs_touchInMusicColumn:</code> 时切换 <code>axsLyricMode</code> 并以 <code>axsManualLyricMode</code> 锁定当前曲目的手动选择，调用 <code>layoutMusicWidget</code> + <code>getMusicInfo:nil</code> 立即刷新；<b>切歌后自动恢复多信号自动判定</b>。第一/三列上下滑仍切车图，左右滑仍切歌。<b>零新增 ivar、零新增手势对象</b>，不触发历史闪退。预览页在第二列滚动 / 上下拖动 / 触屏滑动均可体验。</td></tr>
+      <tr><th>歌词列表化 <span style="color:#7ef0b0">v9.9</span></th><td><span class="tag fact">布局</span>歌词态由「横向一句」改为<b>纵向三行列表</b>：当前歌词置顶 AF(36) 加粗纯白，后续两行 AF(22)/AF(19) 依次变小、60%/40% 灰。数据来自 Title——App 推<b>多行歌词</b>时按换行拆成真实「当前+后续」；<b>单行</b>时用滚动窗口把最近行下移作上下文（MediaRemote 无未来歌词字段，无法凭空获得）。复用 tag701/702 + static 滚动窗口，<b>零 ivar</b>，二进制布局不变、不闪退。</td></tr>
+      <tr><th>多信号判定 + 封面缩小 + 走马灯条件化 <span style="color:#7ef0b0">v9.8</span></th><td><span class="tag fact">动态</span><b>① 判定升级</b>：弃用单一 Artist 含 <code>--</code>，改三信号融合——<b>主判据</b>同曲内 Title 是否变化（歌名整首恒定、歌词每几秒切行，最可靠）＋<b>辅助</b> Title≥11字＋<b>兜底</b> Artist 含 <code>--</code>；确认歌词态后本曲内锁定，间奏不来回跳。<b>② 封面缩小</b>：歌词态封面 150→<b>44px</b>，与歌曲名字号（AF26）视觉相当，与歌曲名同行、歌手小字在下方、隐藏时间。<b>③ 走马灯条件化</b>：歌词/歌名仅在一行显示不下时才滚动，放得下就静止（真机 CBAutoScrollLabel 已内置 <code>labelWidth&lt;=bounds 不滚</code>，预览 JS 测宽同步）。专辑态维持 v9.6。全部 static 变量，<b>零 ivar</b>，二进制布局不变、不闪退。</td></tr>
+      <tr><th>双态音乐布局 <span style="color:#7ef0b0">v9.7</span></th><td><span class="tag fact">布局</span>按音乐 App 是否把歌词写进 Title 字段自动切换两态（<b>v9.8 已升级判定为多信号融合</b>）。<b>① 专辑突出态</b>（无歌词）：维持 v9.6，大封面居中 + 时间 + 歌曲名大字 + 歌手。<b>② 歌词态</b>（有歌词）：歌词置顶、封面与歌曲名同一行、歌手小字在下方、隐藏时间。状态用全局 static 变量，模式变化时触发重布局；<b>零 ivar</b>，不闪退。</td></tr>
+      <tr><th>封面闪屏根治 <span style="color:#7ef0b0">v9.6</span></th><td><span class="tag fact">动态</span><b>真正病根</b>：歌词切行时音乐 App 推的 NowPlayingInfo 只更新 Title、不带 artwork 字段（artData=nil），v9.1 旧逻辑把 nil 当成「封面变了」执行 <code>imageView.image = nil</code> 清空封面，下一帧带图推送又画回 → 歌词每切一行封面就闪一次。改为<b>「歌手+时长」歌曲指纹门控封面更新</b>：①歌词切行指纹不变→完全不触碰 artworkView；②artData=nil 一律忽略、绝不清空封面；③只在真换歌且拿到封面数据后才 imageWithData 重绘并重算主题色，指纹仅在成功后提交（封面晚到一帧也能补上）。零 ivar（全 static 变量），二进制布局不变、不闪退。</td></tr>
+      <tr><th>歌词增强 <span style="color:#7ef0b0">v9.5</span></th><td><span class="tag fact">动态</span>按用户要求恢复 v9.3 歌词增强：中间列第一行为歌词位，音乐 App 把当前歌词行写进 MediaRemote Title 字段（系统无独立歌词 API），歌词随进度自动切行；字号 AF(30)→AF(36) 加粗、纯白高亮（不被封面主题色染暗）、长歌词横向滚动（pause 2s/速度 40/淡入 12），第二行「歌手--歌曲」AF(17)→AF(18)。保留「歌手+时长」指纹判断换歌：切歌词不再误把进度环重置为 0。<b style="color:#ffb347">该指纹当时只解决进度环重置，封面闪屏已由 v9.6 根治</b>。进度环与时间标签一并恢复。零 ivar，二进制布局不变。</td></tr>
+      <tr><th>数据来源</th><td><span class="tag fact">动态</span>车辆 Scriptable 桥接 JSON；音乐 MediaRemote；天气 Open-Meteo；日期 NSCalendar；车图来自真机 Images 目录。图标为原生绘制，无静态贴图、无 SF Symbol。</td></tr>
+    </table>
+  </div>
+
+  <h1>SUMusicWidget · 青墨暮夜 BMW 智能座舱 · v10.24</h1>
+  <div class="sub">v10.24「上车自动播放，无需手动点击」：widget 创建（CarPlay 连接）后约 2 秒自动检测 MediaRemote，无曲目即拉起 <code>com.yeelion.kwplayersimple</code> 并播放；每 5 秒兜底重试，最多 4 次，一旦出现过曲目即停止自动干预（用户手动暂停不会再被拉起）。可用 <code>/var/jb/var/mobile/Library/SUMusicWidget/auto_play_on_connect.txt</code> 写入 <code>0</code> 关闭。预览页点「模拟上车自动播放」可体验。<br>v10.23「待机底部提示文案」：底部行中间 <code>bigTitleLabel</code> 初始文案改为<b>「轻点一下，音乐马上就来」</b>，配合无音频时点击第二列直接拉起播放。<br>v10.22「指定默认启动音频 App」：无音频时点击第二列默认启动 <code>com.yeelion.kwplayersimple</code>（如需更换，在 <code>/var/jb/var/mobile/Library/SUMusicWidget/auto_play_app.txt</code> 写入目标 Bundle ID 即可覆盖）。<br>v10.21「无音频时点第二列直接拉起音频 App 并播放」：点击第二列先查 MediaRemote，无曲目时通过 <code>SBSLaunchApplicationWithIdentifier</code> 启动音频 App，随后每 0.5 秒补发 <code>Play</code> 命令直到开始播放（最长 6 秒）；有曲目时仍为播放/暂停。预览中待机态点击第二列可模拟此过程。<br>v10.20「无音频播放待机文案」：手机端未启动音频应用时，顶部第 1 行歌词位显示<b>「尊贵的宝马车主」</b>、底部行中间显示<b>「天道酬勤 开心就好」</b>；下方按钮可切换「模拟音乐播放」查看歌词演示。<br>v10.19「车图选择持久化」：切换车图后按<b>文件名</b>写入 <code>/var/jb/var/mobile/Library/SUMusicWidget/selected_car.txt</code>，下次上车 Airaw 重建实例时自动恢复上次选中的车图，不再回到默认绿色宝马；点击车图 / 上下滑切图均即时保存，<b>零新增 ivar</b>。<br>v10.18「恢复手动上下滑双态 + 修复专辑态歌词跑位」：默认歌词态，第二列上下滑切换歌词态 / 专辑态；彻底删除自动判定，每次布局完整重置第二列全部子视图，专辑态当前歌词行固定显示在时间下方 <code>AY(318)</code>、歌手上方，不再跑到顶部被大圆形封面遮挡，<b>零新增 ivar</b>。<br>v10.17「删除所有双态判断，默认始终歌词态」：移除全部专辑态 / 歌词态判定函数、静态判定状态、第二列上下滑切态及专辑态布局分支，第二列永久显示歌词态（上方 5 行真实 LRC 歌词 + 底部「无底色播放按钮 - 歌曲名 - 作者 - 置底专辑图」），<b>零新增 ivar</b>。<br>v10.16「实时歌词行锚定 LRC」：以 App 推送的当前演唱行为锚点，在在线 LRC 中定位并返回该行 + 后续 4 行真实歌词，消除高亮慢半拍；未匹配时回退「已播秒数 + 0.8s 前瞻」，<b>零新增 ivar</b>。<br>v10.15「在线 LRC 真实 5 行后续歌词」：按当前歌手+歌曲自动拉取带时间戳的 LRC 并按 MediaRemote 已播秒数定位，<b>始终显示当前行 + 后续 4 行真实歌词，无需等 App 推送</b>；切歌自动重新匹配，1 秒轮询同步进度，<b>零新增 ivar</b>。<br>v10.14「歌词行只用真实推送内容」：修复「第一行与当前播放一致、第二行以后完全对不上」——删除把已唱过的旧歌词下移充当后续行的历史滚动缓存；App 推多行时显示真实 1~5 行，只推当前一句时该行居中、其余行清空隐藏，<b>零新增 ivar</b>。<br>v10.13「歌词态底部重排」：底部一行从左到右依次为<b>无底色暂停/播放按钮 →「歌曲名 - 作者」→ 置底专辑图</b>，专辑图底边与右侧日期/农历块底部对齐，<b>零新增 ivar</b>，专辑态不变。<br>v10.12「歌词 5 行 + 底部单行元信息」：歌词态由 3 行扩展为 <b>5 行</b>（当前行 AF32 加粗纯白 + 后四行渐小变灰）；底部改为<b>专辑图 + 歌曲名 + 作者同一行</b>，底边与右侧日期/农历块底部对齐，<b>零新增 ivar</b>，专辑态不变。<br>v10.11「歌词 / 纯音乐分层判定」：不再靠「Title≥11字 / Artist含--」猜，而是拿 Title 与 Artist 拆出的歌曲名对照——<b style="color:#ffb347">专辑态</b>：纯音乐提示、Title 等于/包含歌名（含 Live 等变体）、Title 是「歌手 - 歌曲」元信息、或同曲切回歌名；<b style="color:#7ef0b0">歌词态</b>：多行 Title、含歌词标点、≥8 字且非歌名、或同曲内 Title 变成非元信息文本。<b>第二列上下滑手动切态仍作兜底</b>，零新增 ivar。<br>v10.10「纯音乐提示自动回专辑态」：Title 出现「该歌曲为纯音乐请欣赏」（或含「纯音乐」/「Instrumental」）时立即切回专辑突出态，优先级高于歌词锁定与手动上下滑选择，<b>零新增 ivar</b>。<br>v10.9「设置页预览第二列实时刷新」：修复 Airaw 设置页「小部件放置预览」中车图点击能切换、但第二列歌名 / 歌词 / 播放暂停状态不刷新的问题；根因是预览宿主进程收不到 MediaRemote 通知且原 30s 周期刷新不含音乐，改为现有 <code>refreshTimer</code> 1s 主动轮询 <code>playerStatus</code> + <code>axs_pollNowPlayingInfo</code>，复用音乐应用逻辑且跳过 <code>updateAnimation</code> 防进度环 2 倍速，<b>零新增 ivar、零新增 timer</b>，CarPlay 通知链路不变。<br>v10.8「点击车图左出右进」：点击汽车图标时旧车向左加速开出（0.42s）、新车从右侧减速驶入（0.46s），替代原来的淡入淡出；真机用临时 tag903 离场视图 + 现有 photoView 实现，第一列裁剪不越界，<b>零新增 ivar、零新增手势对象</b>，快速连点自动清理防叠加。预览中点击车图可循环体验 <b>31 张</b>（默认绿色宝马 + <code>bmw_cutout_30/bmw_30_final_900x382</code> 的 30 张优化车图，已复制到 <code>Preview/cars30/</code> 并预加载解码）；<b>预览动画已优化为双缓冲 + Web Animations API 合成器动画</b>，连点不锁、切换更丝滑；真机仍读 Images 目录。<br>v10.7「第二列上下滑动切换两态」：在第二列（音乐列）<b style="color:#7ef0b0">上下滑动</b>即可切换专辑态 / 歌词态；复用已有 swipeUp/swipeDown 手势 + 坐标判断，手动选择在本曲内锁定、切歌后恢复自动判定；第一/三列上下滑仍切车图，左右滑仍切歌，<b>零新增 ivar、零新增手势对象</b>。预览中在第二列滚动鼠标滚轮、上下拖动或触屏滑动即可体验。<br>v10.6「纯净版」：移除调试日志模块，功能与 v9.9 基线一致。
+  v9.9「歌词列表化」：歌词态不再横向展示一句，改为<b style="color:#7ef0b0">纵向列表显示三行</b>——<b>当前歌词</b>置顶、AF(36) 加大加粗纯白；<b style="color:#ffb347">后续两行</b>依次变小（AF22 / AF19）、变灰（60% / 40%），形成 KTV 式歌词队列。数据来自 Title：<b>App 推多行歌词时按换行拆成真实「当前+后续」</b>；若只推一行，则用滚动窗口把最近行下移作上下文（MediaRemote 无「未来歌词」字段，这一点无法凭空获得）。下方仍是 44px 小封面 + 歌曲名同行 + 歌手。<b>零 ivar</b>（复用 tag701/702 + static），二进制布局不变、不闪退。<br>v9.8「多信号判定 + 封面缩小 + 走马灯条件化」：① <b style="color:#7ef0b0">判定升级</b>——不再只看 Artist 的 <code>--</code>，改用<b>三信号融合</b>：<b>主判据</b>「同一首歌内 Title 是否变化」（歌名整首恒定、歌词每几秒切行，最可靠）＋ <b>辅助</b>「Title 较长≥11字」＋ <b>兜底</b>「Artist 含 <code>--</code>」；一旦确认歌词态即在本曲内锁定，避免间奏时来回跳。② <b style="color:#7ef0b0">歌词态封面</b>从 150px <b>缩到约 44px</b>，与歌曲名字号视觉相当（用户要求「封面大小与歌名字号一致」）。③ <b style="color:#7ef0b0">走马灯条件化</b>——歌词/歌名<b>只有在一行显示不下时才滚动</b>，能放下就静止（真机 CBAutoScrollLabel 已内置该逻辑，预览 JS 同步测宽判定）。<br>&nbsp;&nbsp;<b style="color:#7ef0b0">① 专辑突出态</b>（无歌词）：维持 v9.6 效果——大封面居中、时间、歌曲名大字、歌手。<br>&nbsp;&nbsp;<b style="color:#7ef0b0">② 歌词态</b>（有歌词）：<b>歌词置顶</b>（超长才滚动），<b>小封面（44px）与歌曲名同一行</b>，歌手小字在下方，隐藏时间。<br><b style="color:#ffb347">预览交互</b>：点中间列顶部「切到专辑态 / 切到歌词态」按钮体验两态；歌词态点歌词可切行（长行才滚、短行静止）。<b>零 ivar</b>，二进制布局不变、不闪退。<br>v9.6「封面闪屏根治」：<b style="color:#7ef0b0">找到真正病根</b>——歌词切行时音乐 App 推的 NowPlayingInfo <b>只更新 Title、不带封面数据</b>（artData=nil），旧逻辑把 nil 当成「封面变了」执行 <code>imageView.image = nil</code> 把封面清空，下一帧带图的推送又画回来，于是<b>歌词每切一行封面就闪一次</b>（这也解释了为何去进度环/去时间/回退歌词都没用）。改为<b style="color:#7ef0b0">「歌手+时长」歌曲指纹门控封面更新</b>：歌词切行指纹不变→完全不碰封面；artData 为 nil 时绝不清空封面；仅在真换歌且拿到封面数据后才解码重绘。<b>零 ivar</b>，二进制布局不变、不会闪退。<br>v9.5「恢复歌词增强」：按用户要求恢复 v9.3 歌词增强——中间列第一行为歌词位，音乐 App 把当前歌词行写进 MediaRemote Title 字段，歌词随进度自动切行；AF(36) 加粗、纯白高亮、长歌词横向滚动，第二行「歌手--歌曲」。保留「歌手+时长」指纹判断换歌（进度环不再被歌词切行重置）。<b style="color:#ffb347">该指纹当时只解决进度环重置，封面闪屏由 v9.6 根治</b>。<br>v9.2「目录车图 + 点击车图切换」：把图片（png/jpg/jpeg/heic）放进真机目录 <b style="color:#7ef0b0">/var/jb/var/mobile/Library/SUMusicWidget/Images/</b>，组件自动读取；<b>默认始终先显示这张绿色宝马图</b>（目录图片排在它后面），<b>直接点击车图本身</b>即重读目录并切换到下一张（按文件名自然序 car1&lt;car2&lt;car10）——无可见按钮。<b>不碰配置页、不新增 ivar</b>，沿用 v7.3 稳定结构，不会闪退。预览中点击车图可体验切换。<br>按效果图原生实现：图标全部 Core Graphics 描边绘制（里程表/加油机/车侧胎压/定位pin/月亮云/风速），非 SF Symbol 填充图标；背景保持透明透出车机壁纸；数据动态。</div>
+
+  <button class="standby-btn" id="standbyBtn" type="button">▶ 模拟音乐播放（切换演示歌词）</button>
+  <button class="standby-btn" id="autoPlayBtn" type="button" style="margin-left:8px;">🚗 模拟上车自动播放</button>
+
+  <script>
+  // v10.8 丝滑版换车动画：Web Animations API + 双缓冲持久节点
+  // - 两个常驻层（#carGhost 离场 / #carImg 进场），不再每次克隆/删除 DOM
+  // - 纯 transform 关键帧 + translate3d，全程合成器线程，无 reflow / 无首帧抖动
+  // - 进出同一条 ease-out 曲线同步进行，无延迟空档，收尾由 onfinish 精确提交
+  // - 连点可即时打断重入，不锁 540ms
+  // - 30 张图预加载并 decode()，避免首次切换解码掉帧
+  // 预览轮播：默认绿色宝马 bmw.png + 30 张优化车图（来自
+  // /Users/xiongjinfei/WorkBuddy/2026-12-21-09-35-29/bmw_cutout_30/bmw_30_final_900x382，
+  // 已复制到 Preview/cars30/ 供静态预览服务读取），共 31 张循环。
+  (function () {
+    var gallery = ['bmw.png'];
+    for (var i = 1; i <= 30; i++) {
+      var n = (i < 10 ? '0' : '') + i;
+      gallery.push('cars30/bmw_' + n + '_final.png');
+    }
+    for (var k = 1; k < gallery.length; k++) {
+      var pre = new Image();
+      pre.src = gallery[k];
+      if (pre.decode) pre.decode().catch(function () {});
+    }
+    var car = document.getElementById('carImg');
+    var ghost = document.getElementById('carGhost');
+    if (!car || !ghost) return;
+
+    var DUR = 460, DIST = 400;   // 车宽 340 + 间隙 60，彻底驶出 410px 裁剪通道
+    var EASE = 'cubic-bezier(.22,.61,.36,1)';  // 进出同一条柔和曲线，同步无空档
+    // v10.19: 记住用户选择的车图，刷新 / 下次打开预览仍保留（对应真机 selected_car.txt）。
+    var STORE_KEY = 'sumusicwidget.selected_car.v1019';
+    var shown = 0, animIn = null, animOut = null;
+    try {
+      var saved = parseInt(localStorage.getItem(STORE_KEY), 10);
+      if (!isNaN(saved) && saved >= 0 && saved < gallery.length) shown = saved;
+    } catch (e) {}
+    function urlAt(i) { return "url('" + gallery[i] + "')"; }
+    car.style.backgroundImage = urlAt(shown);
+    function reset() {
+      if (animIn) { animIn.cancel(); animIn = null; }
+      if (animOut) { animOut.cancel(); animOut = null; }
+      car.style.transform = 'translate3d(0,0,0)';
+      ghost.style.transform = 'translate3d(0,0,0)';
+      ghost.style.opacity = '0';
+    }
+
+    car.addEventListener('click', function (e) {
+      e.preventDefault();
+      reset();
+      ghost.style.backgroundImage = urlAt(shown);
+      ghost.style.opacity = '1';
+      shown = (shown + 1) % gallery.length;
+      car.style.backgroundImage = urlAt(shown);
+      try { localStorage.setItem(STORE_KEY, String(shown)); } catch (e) {}
+
+      if (!car.animate) {   // 老浏览器降级：直接换图
+        ghost.style.opacity = '0';
+        return;
+      }
+      animOut = ghost.animate([
+        { transform: 'translate3d(0,0,0)' },
+        { transform: 'translate3d(-' + DIST + 'px,0,0)' }
+      ], { duration: DUR, easing: EASE, fill: 'forwards' });
+      animIn = car.animate([
+        { transform: 'translate3d(' + DIST + 'px,0,0)' },
+        { transform: 'translate3d(0,0,0)' }
+      ], { duration: DUR, easing: EASE, fill: 'forwards' });
+
+      var thisIn = animIn, thisOut = animOut, done = false;
+      function finish() {
+        if (done || animIn !== thisIn) return;   // 幂等 / 已被新一轮取代
+        done = true;
+        thisIn.cancel(); thisOut.cancel();
+        animIn = animOut = null;
+        car.style.transform = 'translate3d(0,0,0)';
+        ghost.style.opacity = '0';
+        ghost.style.transform = 'translate3d(0,0,0)';
+      }
+      animIn.onfinish = finish;
+      setTimeout(finish, DUR + 80);   // 后台标签页/动画时钟暂停时的兜底归位
+    });
+  })();
+
+  // v8.4 告警演示：续航<100 数字变红；油量<30% 进度条变红。
+  // 真机逻辑在 axs_applyBMWData（续航）与 layoutMusicWidget（油量条）里按桥接数值判断。
+  // 预览里点击续航/油量数字可切换数值，直观验证红色告警效果。
+  (function () {
+    var vRange = document.getElementById('vRange');
+    var vFuel  = document.getElementById('vFuel');
+    var fill   = document.getElementById('fuelFill');
+    var ranges = [313, 86];   // 86 < 100 -> 红
+    var fuels  = [52, 24];    // 24 < 30 -> 红
+    var ri = 0, fi = 0;
+    function apply() {
+      if (vRange) {
+        var rv = parseInt(vRange.textContent, 10);
+        if (rv < 100) vRange.classList.add('danger'); else vRange.classList.remove('danger');
+      }
+      if (vFuel && fill) {
+        var fv = parseInt(vFuel.textContent, 10);
+        if (fv < 30) fill.classList.add('danger'); else fill.classList.remove('danger');
+        fill.style.width = fv + '%';
+      }
+    }
+    if (vRange) vRange.addEventListener('click', function () {
+      ri = (ri + 1) % ranges.length; vRange.textContent = ranges[ri]; apply();
+    });
+    if (vFuel) vFuel.addEventListener('click', function () {
+      fi = (fi + 1) % fuels.length; vFuel.textContent = fuels[fi] + '%'; apply();
+    });
+    apply();
+  })();
+
+  // v8.5 胎压告警演示：任一值 <2.2 时该数字变红 + 对应轮子胶囊变红。
+  // 真机逻辑在 axs_applyBMWData 里（富文本 axs_tireAttr + 重绘 axs_icon_car_tinted）。
+  // 预览里点击前/后胎数字循环切值，直观验证告警效果。
+  (function () {
+    function bind(rowId, leftId, rightId, capSel, seq) {
+      var row = document.getElementById(rowId);
+      var lEl = document.getElementById(leftId);
+      var rEl = document.getElementById(rightId);
+      var caps = document.querySelectorAll(capSel);
+      if (!row || !lEl || !rEl) return;
+      var idx = 0;
+      function apply() {
+        var lv = parseFloat(lEl.textContent), rv = parseFloat(rEl.textContent);
+        if (lv < 2.2) lEl.classList.add('danger'); else lEl.classList.remove('danger');
+        if (rv < 2.2) rEl.classList.add('danger'); else rEl.classList.remove('danger');
+        for (var i = 0; i < caps.length; i++) {
+          var lowVal = (i === 0) ? lv : rv;
+          if (lowVal < 2.2) caps[i].classList.add('danger'); else caps[i].classList.remove('danger');
+        }
+      }
+      row.addEventListener('click', function () {
+        idx = (idx + 1) % seq.length;
+        lEl.textContent = seq[idx][0];
+        rEl.textContent = seq[idx][1];
+        apply();
+      });
+      apply();
+    }
+    // 前胎：默认正常 -> 左前 2.0(低) -> 右前 1.9(低)
+    bind('tireFront', 'tfL', 'tfR', '.tfcap', [['2.5','2.6'], ['2.0','2.6'], ['2.5','1.9']]);
+    // 后胎：默认正常 -> 左后 2.1(低) -> 右后 1.8(低)
+    bind('tireRear', 'trL', 'trR', '.trcap', [['2.5','2.5'], ['2.1','2.5'], ['2.5','1.8']]);
+  })();
+
+  // v8.6 油耗告警演示：平均油耗 >10 L/100km 时数字变红（真机在 axs_applyBMWData 里判断）。
+  (function () {
+    var oilVal = document.getElementById('oilVal');
+    var oilNum = document.getElementById('oilNum');
+    if (!oilVal || !oilNum) return;
+    var seq = ['11.1', '10.5', '8.9']; // >10 红, 8.9 正常
+    var i = 0;
+    function apply() {
+      if (parseFloat(oilNum.textContent) > 10) oilNum.classList.add('danger');
+      else oilNum.classList.remove('danger');
+    }
+    oilVal.addEventListener('click', function () {
+      i = (i + 1) % seq.length;
+      oilNum.textContent = seq[i];
+      apply();
+    });
+    apply();
+  })();
+
+  // v10.18：默认歌词态；第二列（410~830）上下滑 / 滚轮切换歌词态与专辑态。
+  // 专辑态下顶部 4 行歌词彻底隐藏，当前歌词只显示在 AY(318) 行（时间下方、歌手上方），
+  // 与真机布局一致，杜绝歌词跑到上方被大圆形封面遮挡的问题。
+  (function () {
+    var stage = document.querySelector('.stage');
+    var lyric = document.getElementById('lyricTxt');
+    var lyric2 = document.getElementById('lyric2Txt');
+    var lyric3 = document.getElementById('lyric3Txt');
+    var lyric4 = document.getElementById('lyric4Txt');
+    var lyric5 = document.getElementById('lyric5Txt');
+    var songName = document.getElementById('songNameTxt');
+    var metaArtist = document.getElementById('metaArtistTxt');
+    var artistTxt = document.getElementById('artistTxt');
+    if (!stage || !lyric) return;
+    var SINGER = '蔡健雅', SONG = 'Letting Go';
+    // 每组 = [当前行, 后续行1..4]，模拟在线 LRC 按进度返回的 5 行真实歌词。
+    var groups = [
+      ['为你再也找不到借口', '让爱回到最初的地方，让我再拥抱你一次', '让所有回忆都变清晰', '如果我放手 是不是就能让你飞得更远', '当我看清你的脸 就再也找不到借口'],
+      ['让爱回到最初的地方', '让我再拥抱你一次，让所有回忆都变清晰', '如果我放手 是不是就能让你飞得更远', '当我看清你的脸 就再也找不到借口', '为你再也找不到借口'],
+      ['如果我放手 是不是就能让你飞得更远', '当我看清你的脸 就再也找不到借口', '为你再也找不到借口', '让爱回到最初的地方，让我再拥抱你一次', '让所有回忆都变清晰']
+    ];
+    var i = 0, albumMode = false, standby = true, lastSwitch = 0, touchY = null;
+    var STANDBY_LYRIC = '尊贵的宝马车主', STANDBY_SONG = '轻点一下，音乐马上就来';
+    var btn = document.getElementById('standbyBtn');
+
+    // v9.8: 走马灯条件化——先还原自然宽度测宽，超出容器才加 .scroll 启用滚动。
+    function setMarquee(el) {
+      if (!el) return;
+      el.className = 'lyric-run';
+      void el.offsetWidth;
+      var overflow = el.scrollWidth > el.parentElement.clientWidth + 1;
+      el.className = overflow ? 'lyric-run scroll' : 'lyric-run';
+    }
+    function render() {
+      stage.classList.toggle('album-mode', albumMode);
+      stage.classList.toggle('standby', standby);
+      if (btn) btn.textContent = standby ? '▶ 模拟音乐播放（切换演示歌词）' : '⏸ 模拟无音频播放（待机文案）';
+      if (standby) {
+        if (lyric) lyric.textContent = STANDBY_LYRIC;
+        if (lyric2) lyric2.textContent = '';
+        if (lyric3) lyric3.textContent = '';
+        if (lyric4) lyric4.textContent = '';
+        if (lyric5) lyric5.textContent = '';
+        if (songName) songName.textContent = STANDBY_SONG;
+        if (metaArtist) metaArtist.textContent = '';
+        if (artistTxt) artistTxt.textContent = '';
+        setMarquee(lyric);
+        return;
+      }
+      var g = groups[i];
+      if (lyric) lyric.textContent = g[0];
+      if (lyric2) lyric2.textContent = g[1];
+      if (lyric3) lyric3.textContent = g[2];
+      if (lyric4) lyric4.textContent = g[3];
+      if (lyric5) lyric5.textContent = g[4];
+      if (songName) songName.textContent = SONG;
+      if (metaArtist) metaArtist.textContent = ' - ' + SINGER;
+      if (artistTxt) artistTxt.textContent = SINGER + '--' + SONG;
+      setMarquee(lyric);
+    }
+    function setStandby(v) { standby = !!v; render(); }
+    if (btn) btn.addEventListener('click', function () { setStandby(!standby); });
+    var autoBtn = document.getElementById('autoPlayBtn');
+    if (autoBtn) autoBtn.addEventListener('click', function () { simulateLaunch(); });
+    // v10.21: 待机态点击第二列 → 模拟「拉起音频 App 并播放」，随后进入歌词演示态。
+    var launchTimer = null;
+    function simulateLaunch() {
+      if (!standby) return;
+      var toast = document.getElementById('launchToast');
+      if (toast) toast.style.display = 'block';
+      if (launchTimer) clearTimeout(launchTimer);
+      launchTimer = setTimeout(function () {
+        if (toast) toast.style.display = 'none';
+        setStandby(false);
+      }, 700);
+    }
+    stage.addEventListener('click', function (e) {
+      if (!standby) return;
+      var r = stage.getBoundingClientRect(), sc = r.width / 1080;
+      var lx = (e.clientX - r.left) / sc;
+      if (lx >= 410 && lx <= 830) simulateLaunch();
+    });
+    function inCol2(x, y) {
+      var r = stage.getBoundingClientRect();
+      var sc = r.width / 1080;
+      var lx = (x - r.left) / sc, ly = (y - r.top) / sc;
+      return lx >= 410 && lx <= 830 && ly >= 0 && ly <= 434;
+    }
+    function toggleState(x, y) {
+      var now = Date.now();
+      if (standby || now - lastSwitch < 320 || !inCol2(x, y)) return;
+      lastSwitch = now;
+      albumMode = !albumMode;
+      render();
+    }
+    stage.addEventListener('wheel', function (e) {
+      toggleState(e.clientX, e.clientY);
+      if (inCol2(e.clientX, e.clientY)) e.preventDefault();
+    }, { passive: false });
+    stage.addEventListener('touchstart', function (e) {
+      if (e.touches.length) touchY = e.touches[0].clientY;
+    }, { passive: true });
+    stage.addEventListener('touchend', function (e) {
+      if (touchY === null || !e.changedTouches.length) return;
+      var t = e.changedTouches[0];
+      if (Math.abs(t.clientY - touchY) > 28) toggleState(t.clientX, t.clientY);
+      touchY = null;
+    }, { passive: true });
+    lyric.style.cursor = 'pointer';
+    lyric.parentElement.addEventListener('click', function () {
+      if (standby) { simulateLaunch(); return; }
+      i = (i + 1) % groups.length;
+      render();
+    });
+    render();
+  })();
+
+  </script>
+</body>
+</html>
