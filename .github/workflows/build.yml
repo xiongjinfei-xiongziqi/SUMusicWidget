@@ -1,0 +1,84 @@
+  name: Build SUMusicWidget BMW Edition
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.build_variant }})
+    # macOS runners are not offered to this account ("macos-14-arm64-us-default is not
+    # supported"), so the package is cross-compiled on Linux with build-linux.sh.
+    runs-on: ubuntu-latest
+    outputs:
+      package_version: ${{ steps.bump.outputs.package_version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - build_variant: rootless
+          # - build_variant: rootful
+          # - build_variant: roothide
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang lld llvm make git curl ca-certificates dpkg-dev fakeroot xz-utils libplist-dev libssl-dev pkg-config
+
+      - name: Bump Package Version
+        id: bump
+        run: |
+          VERSION="1.2-${{ github.run_number }}"
+          echo "Using version: $VERSION"
+          sed -i "s/^Version: .*/Version: ${VERSION}/" layout/DEBIAN/control
+          echo "package_version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Package
+        run: |
+          sudo chmod 0755 layout/DEBIAN/postinst build-linux.sh
+          # Only arm64: Ubuntu's ld64.lld rejects arm64e relocations for this code
+          # ("INVALID relocation has width 8 bytes ... __DATA,__cfstring").
+          AXS_ARCHS=arm64 \
+          AXS_INSTALL_NAME="/var/jb/Library/Airaw/Widgets/Controls/SUMusicWidget.bundle/SUMusicWidget" \
+            sh build-linux.sh "${{ matrix.build_variant }}"
+
+      - name: Inspect Package
+        run: |
+          for deb in ./packages/*.deb; do
+            dpkg-deb -I "$deb"
+            dpkg-deb -c "$deb"
+          done
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.build_variant }}
+          path: ./packages/*.deb
+          if-no-files-found: error
+
+      - name: Create Release
+        if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')) || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          token: ${{ github.token }}
+          tag_name: v${{ steps.bump.outputs.package_version }}
+          name: "SUMusicWidget BMW Edition v${{ steps.bump.outputs.package_version }}"
+          body: |
+            基于 SUMusicWidget 的宽屏 CarPlay 音乐组件：左侧宝马 M4 + ALL GOOD 文案，右侧时钟/歌名/歌手/专辑封面进度环/播放控制。
+            音乐逻辑与 Airaw 加载方式与原版一致，仅改 UI 布局。
+            安装后在 Airaw → 添加小部件 → 添加，选择 SUMusicWidget；如需套用新布局，删除旧组件后重新添加。
+            兼容 arm64，iOS 15+，rootless。会覆盖原版 SUMusicWidget（1.1 → 1.2）。
+          files: ./packages/*.deb
