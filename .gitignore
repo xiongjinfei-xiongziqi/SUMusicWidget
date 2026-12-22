@@ -1,3 +1,24 @@
 .vscode
 .DS_Store
 .theos
+
+# 构建中间产物与一次性实验脚本
+.build/
+.debstage/
+.backup-v25/
+build_v28.py
+build_v29.py
+
+# 历史 deb 只保留最新发行包，避免仓库体积膨胀
+packages/*.deb
+!packages/com.sugiuta.sumusicwidget_10.24_iphoneos-arm64.deb
+
+# 预览过程素材（预览页仅依赖 bmw.png 与 cars30/）
+Preview/*.miora
+Preview/*.jpg
+Preview/cars/
+Preview/bmw-tire-*.png
+Preview/clean-bg*
+Preview/effect-source.png
+Preview/tire-*-ref.png
+Resources/widget-art.png
