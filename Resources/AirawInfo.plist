@@ -5,11 +5,11 @@
 	<!--  作成者名　-->
 	<key>Author</key>
 	<string>sugiuta</string>
-	<!--  幅のデフォルトのサイズ -->
+	<!--  幅のデフォルトのサイズ（三列布局，可在 Airaw 内调整） -->
 	<key>width</key>
-	<string>120</string>
+	<string>560</string>
 	<!--  高さのデフォルトのサイズ -->
 	<key>height</key>
-	<string>120</string>
+	<string>266</string>
 </dict>
 </plist>
