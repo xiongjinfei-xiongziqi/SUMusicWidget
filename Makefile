@@ -12,7 +12,7 @@ include $(THEOS)/makefiles/common.mk
 BUNDLE_NAME = SUMusicWidget
 
 $(BUNDLE_NAME)_FILES = $(wildcard Widget/*.m) $(wildcard Widget/Classes/*.m)
-$(BUNDLE_NAME)_FRAMEWORKS = UIKit
+$(BUNDLE_NAME)_FRAMEWORKS = UIKit QuartzCore
 $(BUNDLE_NAME)_INSTALL_PATH = /Library/Airaw/Widgets/Controls
 $(BUNDLE_NAME)_CFLAGS = -fobjc-arc
 $(BUNDLE_NAME)_PRIVATE_FRAMEWORKS = MediaRemote
